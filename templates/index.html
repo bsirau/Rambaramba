@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Media Downloader</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#142137;--line:#2c405e;--muted:#a9bad0;--mint:#77ebc8}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1a2d49,#0b1220 65%);font:15px/1.5 system-ui,Segoe UI,sans-serif;color:#eef5ff;min-height:100vh}
+main{max-width:720px;margin:35px auto;padding:0 15px}.head{margin-bottom:22px}.logo{font-size:12px;letter-spacing:.15em;color:var(--mint);font-weight:800}.head h1{font-size:28px;margin:7px 0}.head p{margin:0;color:var(--muted)}
+.card{background:#142137ed;border:1px solid var(--line);border-radius:18px;padding:22px;margin:14px 0;box-shadow:0 18px 45px #0003}
+label{display:block;font-weight:700;margin:14px 0 7px}input,select{width:100%;padding:13px;border:1px solid #3a5070;border-radius:10px;background:#0c1729;color:#fff;font:inherit}
+.tabs{display:flex;gap:9px;margin:15px 0}.tabs button{flex:1;border:1px solid var(--line);border-radius:10px;padding:12px;background:#0c1729;color:#cbd8eb;font-weight:750}.tabs button.on{border-color:var(--mint);background:#153a39;color:var(--mint)}
+.primary{width:100%;margin-top:19px;padding:14px;border:0;border-radius:11px;background:linear-gradient(90deg,#77ebc8,#8db2ff);color:#071522;font-weight:850;font-size:16px}
+.status{display:none;margin-top:15px;padding:13px;border:1px solid var(--line);border-radius:11px;background:#0c1729;overflow-wrap:anywhere}.status a{color:var(--mint);font-weight:800}
+.note{margin-top:15px;padding:12px;border-radius:10px;background:#352d1b;border:1px solid #66552d;color:#f2dfaa;font-size:12px}.hint{color:var(--muted);font-size:12px;margin-top:7px}
+@media(max-width:540px){main{margin:22px auto}.card{padding:17px}.head h1{font-size:24px}}
+</style></head><body><main>
+<header class="head"><div class="logo">PERSONAL MEDIA TOOL</div><h1>Video & MP3 Downloader</h1><p>Choose a format and save an eligible video to your device.</p></header>
+<section class="card">
+<label for="url">YouTube URL</label><input id="url" type="url" placeholder="Paste YouTube link here">
+<div class="tabs"><button id="videoTab" class="on" type="button">Video</button><button id="audioTab" type="button">MP3 Audio</button></div>
+<div id="videoOptions"><label for="quality">Video quality (maximum)</label><select id="quality">
+<option value="240">240p</option><option value="360">360p</option><option value="480">480p</option><option value="720">720p HD</option><option value="1080" selected>1080p Full HD</option><option value="1440">2K (1440p)</option><option value="2160">4K (2160p)</option><option value="best">Best available</option></select></div>
+<div id="audioOptions" hidden><label for="bitrate">MP3 bitrate</label><select id="bitrate"><option value="128">128 kbps</option><option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320" selected>320 kbps</option></select><p class="hint">320 kbps cannot improve audio quality beyond the source.</p></div>
+<div id="tokenBox" {% if not token_required %}hidden{% endif %}><label for="token">Website access code</label><input id="token" type="password" placeholder="Enter the code set by the site owner"></div>
+<button class="primary" id="download">Start download</button><div class="status" id="status" aria-live="polite"></div>
+<div class="note">Use only videos you own or have permission to download. Respect YouTube's terms and copyright rules. This service does not bypass private, paid, age-restricted, or sign-in restricted access.</div>
+</section><p class="hint">Keep this page open while processing. Large 2K/4K files may take time and use significant server bandwidth.</p>
+</main>
+<script>
+let mode="video";const $=id=>document.getElementById(id),status=$("status"),btn=$("download");
+$("videoTab").onclick=()=>{mode="video";$("videoTab").classList.add("on");$("audioTab").classList.remove("on");$("videoOptions").hidden=false;$("audioOptions").hidden=true};
+$("audioTab").onclick=()=>{mode="audio";$("audioTab").classList.add("on");$("videoTab").classList.remove("on");$("videoOptions").hidden=true;$("audioOptions").hidden=false};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+btn.onclick=async()=>{
+ const url=$("url").value.trim();if(!url){status.style.display="block";status.textContent="Paste a YouTube URL first.";return}
+ btn.disabled=true;btn.textContent="Processing…";status.style.display="block";status.textContent="Starting job…";
+ try{
+  const body={url,mode,token:$("token")?.value||""};
+  if(mode==="video")body.quality=$("quality").value;else body.bitrate=$("bitrate").value;
+  const r=await fetch("/api/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const d=await r.json();if(!r.ok)throw Error(d.error||"Could not start download");
+  let done=false;
+  while(!done){await wait(1500);const sr=await fetch("/api/status/"+encodeURIComponent(d.id));const s=await sr.json();if(!sr.ok)throw Error(s.error||"Status check failed");status.textContent=s.message||"Working…";
+   if(s.state==="done"){status.replaceChildren(document.createTextNode("Ready — "));const a=document.createElement("a");a.href="/api/file/"+encodeURIComponent(d.id);a.textContent="Download "+(s.filename||"your file");status.appendChild(a);done=true}
+   if(s.state==="error")throw Error(s.message||"Download failed");
+  }
+ }catch(e){status.textContent="Error: "+e.message}
+ finally{btn.disabled=false;btn.textContent="Start download"}
+};
+</script></body></html>
