@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: personal-media-downloader
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: DOWNLOAD_TOKEN
+        generateValue: true
+      - key: MAX_CONCURRENT_DOWNLOADS
+        value: "1"
